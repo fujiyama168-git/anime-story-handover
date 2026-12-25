@@ -1,0 +1,5 @@
+name: "ffmpeg_video_qc"
+title: "ffmpeg動画編集・検品"
+description: "既存動画・音声をローカルffmpeg/ffprobeで切り取り・字幕・音量調整し、完成品を実際に見て検品する。動画ファイルの編集や納品前チェックを依頼されたときに使う。"
+category: "Work and knowledge"
+include_in_prompt: false

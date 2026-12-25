@@ -1,0 +1,19 @@
+{
+  "name": "test-shorts",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "render": "remotion render src/index.ts TitleAnimation out/title-animation.mp4",
+    "still": "remotion still src/index.ts TitleAnimation out/still.png"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "typescript": "5.9.3"
+  }
+}

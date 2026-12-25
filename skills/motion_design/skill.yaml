@@ -1,0 +1,5 @@
+name: "motion_design"
+title: "モーションデザイン原則"
+description: "LP・業務システムUI・動画のアニメーション品質を上げるための動きの原則集。アニメーション演出を設計・実装するときに使う。"
+category: "Work and knowledge"
+include_in_prompt: false

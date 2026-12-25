@@ -1,0 +1,5 @@
+name: "remotion_video"
+title: "Remotion動画制作"
+description: "Remotionでコードアニメーション動画（PR動画・解説動画）を制作・レンダリングし、文字の重なりとはみ出しを検証する。動画制作を依頼されたときに使う。"
+category: "Work and knowledge"
+include_in_prompt: false

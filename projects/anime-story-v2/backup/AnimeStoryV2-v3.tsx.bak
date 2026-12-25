@@ -1,0 +1,424 @@
+import React from 'react';
+import {
+  AbsoluteFill,
+  Audio,
+  Img,
+  OffthreadVideo,
+  Sequence,
+  interpolate,
+  spring,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
+import durations from '../durations.json';
+
+export const FPS = 30;
+const GAP = 0.14;
+const D = durations as Record<string, number>;
+
+const IMG = [
+  'media-generation-anime-scene1-office-0-4183e8e7-ecef-41e1-a6a4-69d668484310.webp',
+  'media-generation-anime-scene2-phonecall-0-05381f8e-4ad2-429d-b958-de865b69fa35.webp',
+  'media-generation-anime-scene3-contract-0-d57a30c0-df66-456d-882f-78d0c853cd1a.webp',
+  'media-generation-anime-scene4-apology-0-6396539d-7eca-4649-b4c5-2d5f4c0eaa75.webp',
+];
+
+type Cut = {
+  kind: 'clip' | 'img';
+  src: number; // clip index 1-4 or image index 0-3
+  trim?: number; // clip start seconds
+  volume?: number;
+  scale?: [number, number];
+  x?: [number, number];
+  y?: [number, number];
+  overlay?: string;
+  frac?: number; // fraction of segment
+};
+
+type Seg = {
+  id: string;
+  dur: number;
+  sub: string;
+  audio?: string; // narration file id
+  sfx?: string;
+  cuts: Cut[];
+};
+
+const img = (src: number, scale: [number, number], x: [number, number], y: [number, number], overlay?: string, frac?: number): Cut => ({
+  kind: 'img', src, scale, x, y, overlay, frac,
+});
+const clip = (src: number, trim: number, volume: number, overlay?: string, frac?: number): Cut => ({
+  kind: 'clip', src, trim, volume, overlay, frac,
+});
+
+const SEGS: Seg[] = [
+  {id: '00', dur: 5.1, sub: '毎月の保守料は、一度も止めずに払ってきた。', cuts: [clip(1, 1.35, 1.35)]},
+  {id: '01', dur: D['01'], sub: '現場の仕事や社員の段取りで手一杯だからこそ、Webのことはプロにお金を払って任せている。', audio: '01',
+    cuts: [img(0, [1.25, 1.38], [4, 2], [0, -1], 'chips', 0.52), img(0, [1.45, 1.3], [-8, -6], [-2, -1], 'webchip')]},
+  {id: '02', dur: D['02'], sub: 'そのほうが本業に集中できるし、やるべきことはちゃんとやっていると思っていた。', audio: '02',
+    cuts: [img(0, [1.08, 1.2], [2, 0], [0, -1], 'check')]},
+  {id: '03', dur: D['03'], sub: '実際、何年も何事もなく回っていた。', audio: '03', sfx: 'sfx-stamp.wav',
+    cuts: [img(0, [1.15, 1.05], [-4, -2], [-1, 0], 'calendar')]},
+  {id: '04', dur: D['04'], sub: '連絡が来たのは、何でもない平日の昼だった。', audio: '04', sfx: 'sfx-ring.wav',
+    cuts: [img(0, [1.3, 1.5], [-6, -8], [-2, -3], 'incoming')]},
+  {id: '05', dur: D['05'], sub: 'サイトに不具合が出て、情報が外に漏れているかもしれない、という話だった。', audio: '05', sfx: 'sfx-alert.wav',
+    cuts: [img(1, [1.1, 1.3], [0, -2], [0, -2], 'alert', 0.55), img(1, [1.5, 1.65], [-4, -5], [-4, -5], 'leak')]},
+  {id: '06', dur: D['06'], sub: 'すぐに、毎月お世話になっている制作会社に電話をかけた。', audio: '06',
+    cuts: [clip(2, 0.4, 0, 'calling')]},
+  {id: '07', dur: D['07'], sub: '「毎月、保守をお願いしていましたよね」と言ったとき、受話器の向こうで少し間が空いた。', audio: '07',
+    cuts: [clip(2, 1.6, 0, undefined, 0.5), img(1, [1.55, 1.7], [-3, -4], [-5, -6], 'silence')]},
+  {id: '08', dur: D['08'], sub: '「毎月いただいていたのは、サイトを動かし続けるための保守です。', audio: '08',
+    cuts: [img(1, [1.35, 1.2], [4, 2], [3, 1], 'scope1')]},
+  {id: '09', dur: D['09'], sub: 'セキュリティの点検や、穴を塞ぐ作業までは契約の範囲に入っていません」', audio: '09', sfx: 'sfx-stamp.wav',
+    cuts: [img(1, [1.2, 1.45], [-2, -4], [-2, -4], 'scope2')]},
+  {id: '10', dur: D['10'], sub: 'その日の夜、事務所で一人、昔の見積書と契約書を開いた。', audio: '10', sfx: 'sfx-paper.wav',
+    cuts: [clip(3, 0.2, 0.25)]},
+  {id: '11a', dur: D['11a'], sub: 'たしかに書いてあったのは「サイト運用・保守管理」の一行だけだった。', audio: '11a',
+    cuts: [img(2, [1.5, 1.65], [3, 2], [5, 6], 'contractline')]},
+  {id: '11b', dur: 2.7, sub: 'たしかに書いてあったのは「サイト運用・保守管理」の一行だけだった。',
+    cuts: [clip(3, 4.3, 1, 'quote')]},
+  {id: '11c', dur: D['11c'], sub: 'たしかに書いてあったのは「サイト運用・保守管理」の一行だけだった。', audio: '11c',
+    cuts: [img(2, [1.7, 1.55], [2, 0], [6, 4], 'oneline')]},
+  {id: '12', dur: D['12'], sub: '誰かに騙されたわけじゃない。', audio: '12',
+    cuts: [img(2, [1.45, 1.6], [-3, -4], [-4, -5], 'notfooled')]},
+  {id: '13', dur: D['13'], sub: '結局、サイトを止めて復旧するまで、いちばん時間を奪われたのは本業だった。', audio: '13',
+    cuts: [img(3, [1.25, 1.1], [-6, -4], [2, 0], 'clock', 0.52), img(3, [1.15, 1.3], [2, 0], [0, -2], 'stopped')]},
+  {id: '14', dur: D['14'], sub: '何よりきつかったのは、取引先から「毎月お金を払っていたのに、誰も見張っていなかったんですか」と聞かれたとき、返せる言葉がなかったことだ。', audio: '14',
+    cuts: [img(3, [1.2, 1.35], [-7, -8], [-1, -2], undefined, 0.34), img(3, [1.45, 1.6], [3, 2], [-3, -4], 'question', 0.36), img(3, [1.6, 1.75], [3, 2], [-4, -5], 'nowords')]},
+  {id: '15', dur: D['15'], sub: 'あとから別の専門家に見てもらったとき、言われたのは拍子抜けするほどシンプルなことだった。', audio: '15',
+    cuts: [img(0, [1.05, 1.18], [3, 1], [0, -1], 'expert', 0.55), img(2, [1.2, 1.35], [0, -2], [1, -1], 'simple')]},
+  {id: '16', dur: D['16'], sub: '「大掛かりなことをする必要はありません。', audio: '16',
+    cuts: [img(2, [1.3, 1.15], [0, 1], [2, 0], 'checklist1')]},
+  {id: '17', dur: D['17'], sub: '最初に契約書と今の状態を並べて、誰の担当からも抜けている場所を確かめておけばよかっただけです」', audio: '17',
+    cuts: [img(2, [1.4, 1.55], [2, 0], [4, 2], 'checklist2', 0.5), img(2, [1.55, 1.4], [0, -2], [2, 0], 'checklist3')]},
+  {id: '18', dur: D['18'], sub: 'サボっていたわけじゃなかった。', audio: '18', sfx: 'sfx-stamp.wav',
+    cuts: [img(3, [1.4, 1.55], [3, 2], [-3, -4], 'stamp1')]},
+  {id: '19', dur: D['19'], sub: 'お金をケチったつもりもなかった。', audio: '19', sfx: 'sfx-stamp.wav',
+    cuts: [img(3, [1.15, 1.3], [-3, -5], [0, -1], 'stamp2')]},
+  {id: '20', dur: D['20'], sub: 'ただ、「お願いしているつもり」と「本当に守れていたか」を一度も確かめていなかっただけだった。', audio: '20',
+    cuts: [img(2, [1.1, 1.25], [0, -2], [0, -2], 'gap', 0.55), img(2, [1.35, 1.5], [-3, -4], [-3, -4], 'gap2')]},
+  {id: '21a', dur: D['21a'], sub: 'あの日以来、外に任せているものについては「今、ここは誰が見てくれていますか」と一度だけ聞くようになった。', audio: '21a',
+    cuts: [img(3, [1.05, 1.18], [0, 2], [0, -1])]},
+  {id: '21b', dur: 2.5, sub: 'あの日以来、外に任せているものについては「今、ここは誰が見てくれていますか」と一度だけ聞くようになった。',
+    cuts: [clip(4, 4.55, 1, 'quote')]},
+  {id: '21c', dur: D['21c'], sub: 'あの日以来、外に任せているものについては「今、ここは誰が見てくれていますか」と一度だけ聞くようになった。', audio: '21c',
+    cuts: [img(3, [1.3, 1.18], [3, 1], [-2, -1], 'askonce')]},
+  {id: '22', dur: D['22'] + 0.9, sub: 'それだけで、変な不安を抱えたまま夜を過ごすことはなくなった。', audio: '22',
+    cuts: [img(3, [1.18, 1.02], [0, 0], [-1, 0], 'calm')]},
+];
+
+// compute starts
+let acc = 0.25;
+const STARTS = SEGS.map((s) => {
+  const st = acc;
+  acc += s.dur + GAP;
+  return st;
+});
+export const TOTAL = acc + 0.3;
+export const TOTAL_FRAMES = Math.ceil(TOTAL * FPS);
+
+const pop = (frame: number, delay = 0) =>
+  spring({frame: frame - delay, fps: FPS, config: {damping: 13, stiffness: 180, mass: 0.7}});
+
+const Chip: React.FC<{x: number; y: number; delay: number; color: string; children: React.ReactNode; size?: number}> = ({x, y, delay, color, children, size = 40}) => {
+  const frame = useCurrentFrame();
+  const p = pop(frame, delay);
+  return (
+    <div style={{
+      position: 'absolute', left: x, top: y,
+      transform: `scale(${p}) rotate(${(1 - p) * -4}deg)`,
+      opacity: Math.min(1, p * 1.5),
+      backgroundColor: color, color: '#fff', fontWeight: 800, fontSize: size,
+      fontFamily: '"Noto Sans CJK JP", sans-serif',
+      padding: '14px 30px', borderRadius: 999,
+      boxShadow: '0 10px 30px rgba(0,0,0,0.45)', whiteSpace: 'nowrap',
+    }}>{children}</div>
+  );
+};
+
+const Card: React.FC<{x: number; y: number; delay: number; w?: number; children: React.ReactNode}> = ({x, y, delay, w = 560, children}) => {
+  const frame = useCurrentFrame();
+  const p = pop(frame, delay);
+  return (
+    <div style={{
+      position: 'absolute', left: x, top: y, width: w,
+      transform: `translateY(${(1 - p) * 50}px) scale(${0.92 + p * 0.08})`,
+      opacity: Math.min(1, p * 1.6),
+      backgroundColor: 'rgba(252,250,244,0.96)', borderRadius: 20,
+      padding: '30px 36px', boxShadow: '0 18px 50px rgba(0,0,0,0.5)',
+      fontFamily: '"Noto Sans CJK JP", sans-serif', color: '#1c2430',
+    }}>{children}</div>
+  );
+};
+
+const Overlay: React.FC<{kind: string}> = ({kind}) => {
+  const frame = useCurrentFrame();
+  const t = frame / FPS;
+  switch (kind) {
+    case 'chips':
+      return (<>
+        <Chip x={90} y={80} delay={2} color="#2563eb">現場の仕事</Chip>
+        <Chip x={90} y={190} delay={14} color="#0891b2">社員の段取り</Chip>
+        <Chip x={90} y={300} delay={26} color="#7c3aed">本業に集中</Chip>
+      </>);
+    case 'webchip':
+      return <Chip x={1080} y={90} delay={2} color="#059669">Webはプロに任せる</Chip>;
+    case 'check':
+      return (<>
+        <Chip x={90} y={90} delay={4} color="#059669" size={46}>✓ やるべきことはやっている</Chip>
+      </>);
+    case 'calendar': {
+      const month = Math.min(12, 1 + Math.floor(t * 5));
+      return (
+        <Card x={110} y={70} delay={0} w={430}>
+          <div style={{fontSize: 34, fontWeight: 700, color: '#64748b'}}>保守料の支払い</div>
+          <div style={{fontSize: 110, fontWeight: 900, lineHeight: 1.15}}>{month}月</div>
+          <div style={{fontSize: 40, fontWeight: 800, color: '#059669'}}>✓ 支払い済み</div>
+        </Card>
+      );
+    }
+    case 'incoming': {
+      const shake = Math.sin(t * 40) * 4;
+      return (
+        <div style={{position: 'absolute', right: 110, top: 80, transform: `translateX(${shake}px)`}}>
+          <Card x={0} y={0} delay={0} w={500}>
+            <div style={{fontSize: 38, fontWeight: 800}}>📞 着信中…</div>
+            <div style={{fontSize: 32, color: '#64748b', marginTop: 8}}>平日の昼</div>
+          </Card>
+        </div>
+      );
+    }
+    case 'alert':
+      return <Chip x={90} y={80} delay={2} color="#dc2626" size={48}>⚠ サイトに不具合</Chip>;
+    case 'leak':
+      return <Chip x={90} y={80} delay={2} color="#991b1b" size={48}>情報が漏れている可能性</Chip>;
+    case 'calling':
+      return <Chip x={90} y={80} delay={2} color="#2563eb">制作会社へ電話</Chip>;
+    case 'silence':
+      return (
+        <div style={{position: 'absolute', right: 160, top: 110, fontSize: 90, fontWeight: 900, color: '#fff',
+          textShadow: '0 4px 24px rgba(0,0,0,0.8)', opacity: interpolate(t, [0.2, 0.8], [0, 1], {extrapolateRight: 'clamp'})}}>
+          ……
+        </div>
+      );
+    case 'scope1':
+      return (
+        <Card x={100} y={70} delay={2} w={640}>
+          <div style={{fontSize: 34, fontWeight: 700, color: '#64748b'}}>契約の範囲</div>
+          <div style={{fontSize: 46, fontWeight: 900, marginTop: 10}}>サイトを動かし続ける保守</div>
+          <div style={{fontSize: 40, fontWeight: 800, color: '#059669', marginTop: 12}}>✓ 含まれている</div>
+        </Card>
+      );
+    case 'scope2':
+      return (
+        <Card x={100} y={70} delay={2} w={680}>
+          <div style={{fontSize: 34, fontWeight: 700, color: '#64748b'}}>契約の範囲</div>
+          <div style={{fontSize: 46, fontWeight: 900, marginTop: 10}}>セキュリティ点検・穴塞ぎ</div>
+          <div style={{fontSize: 44, fontWeight: 900, color: '#dc2626', marginTop: 12}}>✕ 入っていない</div>
+        </Card>
+      );
+    case 'contractline':
+    case 'oneline': {
+      const w = interpolate(t, [0.15, 0.9], [0, 100], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+      return (
+        <Card x={980} y={90} delay={0} w={760}>
+          <div style={{fontSize: 32, fontWeight: 700, color: '#64748b'}}>契約書</div>
+          <div style={{position: 'relative', fontSize: 52, fontWeight: 900, marginTop: 14, display: 'inline-block'}}>
+            サイト運用・保守管理
+            <div style={{position: 'absolute', left: 0, bottom: -8, height: 10, width: `${w}%`, backgroundColor: '#f59e0b', borderRadius: 5}} />
+          </div>
+          <div style={{fontSize: 34, color: '#64748b', marginTop: 26}}>書いてあったのは、この一行だけ</div>
+        </Card>
+      );
+    }
+    case 'quote':
+      return null;
+    case 'notfooled':
+      return <Chip x={100} y={90} delay={3} color="#334155" size={46}>騙されたわけじゃない</Chip>;
+    case 'clock': {
+      const deg = t * 260;
+      return (
+        <div style={{position: 'absolute', right: 130, top: 80, width: 230, height: 230, borderRadius: '50%',
+          backgroundColor: 'rgba(252,250,244,0.95)', boxShadow: '0 16px 44px rgba(0,0,0,0.5)'}}>
+          <div style={{position: 'absolute', left: '50%', top: '50%', width: 10, height: 88, marginLeft: -5,
+            backgroundColor: '#1c2430', borderRadius: 5, transformOrigin: '50% 0%', transform: `rotate(${deg + 180}deg)`}} />
+          <div style={{position: 'absolute', left: '50%', top: '50%', width: 14, height: 62, marginLeft: -7,
+            backgroundColor: '#dc2626', borderRadius: 7, transformOrigin: '50% 0%', transform: `rotate(${deg * 0.2 + 180}deg)`}} />
+          <div style={{position: 'absolute', left: '50%', top: '50%', width: 22, height: 22, marginLeft: -11, marginTop: -11,
+            borderRadius: '50%', backgroundColor: '#1c2430'}} />
+        </div>
+      );
+    }
+    case 'stopped':
+      return <Chip x={100} y={90} delay={2} color="#991b1b" size={48}>サイト停止 → 復旧</Chip>;
+    case 'question':
+      return (
+        <Card x={880} y={80} delay={2} w={860}>
+          <div style={{fontSize: 44, fontWeight: 900, lineHeight: 1.45}}>「毎月お金を払っていたのに、<br />誰も見張っていなかったんですか」</div>
+        </Card>
+      );
+    case 'nowords':
+      return <Chip x={100} y={90} delay={4} color="#334155" size={46}>返せる言葉がなかった</Chip>;
+    case 'expert':
+      return <Chip x={100} y={90} delay={2} color="#b45309" size={46}>別の専門家に相談</Chip>;
+    case 'simple':
+      return <Chip x={100} y={90} delay={2} color="#059669" size={46}>答えはシンプルだった</Chip>;
+    case 'checklist1':
+      return (
+        <Card x={100} y={80} delay={2} w={720}>
+          <div style={{fontSize: 36, fontWeight: 800, color: '#64748b'}}>やることは、これだけ</div>
+          <div style={{fontSize: 48, fontWeight: 900, marginTop: 16}}>大掛かりなことは不要</div>
+        </Card>
+      );
+    case 'checklist2':
+      return (
+        <Card x={100} y={80} delay={2} w={760}>
+          <div style={{fontSize: 44, fontWeight: 900, lineHeight: 1.7}}>
+            <div>☐ 契約書</div>
+            <div>☐ 今の状態</div>
+          </div>
+        </Card>
+      );
+    case 'checklist3':
+      return (
+        <Card x={100} y={80} delay={2} w={820}>
+          <div style={{fontSize: 44, fontWeight: 900, lineHeight: 1.7}}>
+            <div style={{color: '#059669'}}>☑ 契約書</div>
+            <div style={{color: '#059669'}}>☑ 今の状態</div>
+            <div style={{color: '#dc2626'}}>☑ 抜けている場所を確かめる</div>
+          </div>
+        </Card>
+      );
+    case 'stamp1':
+      return <Chip x={100} y={90} delay={2} color="#059669" size={48}>サボっていたわけじゃない</Chip>;
+    case 'stamp2':
+      return <Chip x={100} y={90} delay={2} color="#059669" size={48}>ケチったつもりもなかった</Chip>;
+    case 'gap':
+      return (<>
+        <Chip x={90} y={80} delay={2} color="#2563eb" size={44}>お願いしているつもり</Chip>
+        <Chip x={90} y={200} delay={20} color="#b45309" size={44}>本当に守れていたか</Chip>
+      </>);
+    case 'gap2':
+      return <Chip x={100} y={90} delay={2} color="#991b1b" size={48}>一度も確かめていなかった</Chip>;
+    case 'askonce':
+      return <Chip x={100} y={90} delay={2} color="#059669" size={46}>一度だけ聞くようになった</Chip>;
+    case 'calm':
+      return (
+        <div style={{position: 'absolute', left: 0, right: 0, top: 90, textAlign: 'center',
+          fontFamily: '"Noto Serif CJK JP", serif', fontSize: 54, fontWeight: 800, color: '#fff',
+          textShadow: '0 4px 28px rgba(0,0,0,0.85)',
+          opacity: interpolate(t, [0.4, 1.4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})}}>
+          「今、ここは誰が見てくれていますか」
+        </div>
+      );
+    default:
+      return null;
+  }
+};
+
+const CutView: React.FC<{cut: Cut; dur: number}> = ({cut, dur}) => {
+  const frame = useCurrentFrame();
+  const t = frame / FPS;
+  const p = Math.min(1, t / dur);
+  if (cut.kind === 'clip') {
+    return (
+      <AbsoluteFill style={{backgroundColor: '#000', overflow: 'hidden'}}>
+        <OffthreadVideo
+          src={staticFile(`clip${cut.src}.mp4`)}
+          trimBefore={Math.round((cut.trim ?? 0) * FPS)}
+          volume={cut.volume ?? 0}
+          style={{width: '100%', height: '100%', objectFit: 'cover',
+            transform: `scale(${interpolate(p, [0, 1], [1.02, 1.1])})`}}
+        />
+        {cut.overlay ? <Overlay kind={cut.overlay} /> : null}
+      </AbsoluteFill>
+    );
+  }
+  const scale = interpolate(p, [0, 1], cut.scale ?? [1.1, 1.2]);
+  const x = interpolate(p, [0, 1], cut.x ?? [0, 0]);
+  const y = interpolate(p, [0, 1], cut.y ?? [0, 0]);
+  return (
+    <AbsoluteFill style={{backgroundColor: '#000', overflow: 'hidden'}}>
+      <Img src={staticFile(IMG[cut.src])} style={{
+        width: '100%', height: '100%', objectFit: 'cover',
+        transform: `scale(${scale}) translate(${x}%, ${y}%)`,
+      }} />
+      {cut.overlay ? <Overlay kind={cut.overlay} /> : null}
+    </AbsoluteFill>
+  );
+};
+
+const Subtitle: React.FC<{text: string}> = ({text}) => {
+  const frame = useCurrentFrame();
+  const p = pop(frame, 0);
+  return (
+    <AbsoluteFill style={{justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 46, pointerEvents: 'none'}}>
+      <div style={{
+        opacity: Math.min(1, p * 1.8),
+        transform: `translateY(${(1 - p) * 18}px)`,
+        maxWidth: 1620, padding: '18px 38px',
+        backgroundColor: 'rgba(8,10,16,0.66)', borderRadius: 16,
+        color: '#fff', fontFamily: '"Noto Serif CJK JP", serif', fontWeight: 700,
+        fontSize: text.length > 55 ? 40 : 46, lineHeight: 1.5, textAlign: 'center',
+        textShadow: '0 2px 10px rgba(0,0,0,0.8)',
+      }}>{text}</div>
+    </AbsoluteFill>
+  );
+};
+
+export const AnimeStoryV2: React.FC = () => {
+  const frame = useCurrentFrame();
+  const t = frame / FPS;
+  const fadeIn = interpolate(t, [0, 0.5], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const fadeOut = interpolate(t, [TOTAL - 1.4, TOTAL - 0.15], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  return (
+    <AbsoluteFill style={{backgroundColor: '#000'}}>
+      {SEGS.map((seg, si) => {
+        const start = STARTS[si];
+        let cutAcc = 0;
+        const cuts = seg.cuts.map((cut, ci) => {
+          const frac = cut.frac ?? (1 - seg.cuts.slice(0, ci).reduce((a, c) => a + (c.frac ?? 0), 0));
+          const dur = seg.dur * frac;
+          const from = start + cutAcc;
+          cutAcc += dur;
+          return (
+            <Sequence key={ci} from={Math.round(from * FPS)} durationInFrames={Math.ceil(dur * FPS) + 2}>
+              <CutView cut={cut} dur={dur} />
+            </Sequence>
+          );
+        });
+        return (
+          <React.Fragment key={seg.id}>
+            {cuts}
+            <Sequence from={Math.round(start * FPS)} durationInFrames={Math.ceil(seg.dur * FPS)}>
+              <Subtitle text={seg.sub} />
+            </Sequence>
+            {seg.audio ? (
+              <Sequence from={Math.round(start * FPS)} durationInFrames={Math.ceil((seg.dur + 0.2) * FPS)}>
+                <Audio src={staticFile(`audio/${seg.audio}.mp3`)} />
+              </Sequence>
+            ) : null}
+            {seg.sfx ? (
+              <Sequence from={Math.round(start * FPS)} durationInFrames={Math.ceil(1.8 * FPS)}>
+                <Audio src={staticFile(seg.sfx)} volume={0.5} />
+              </Sequence>
+            ) : null}
+          </React.Fragment>
+        );
+      })}
+      <AbsoluteFill style={{
+        background: 'radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,0.38) 100%)',
+        pointerEvents: 'none',
+      }} />
+      <AbsoluteFill style={{
+        background: 'linear-gradient(to top, rgba(0,0,0,0.5) 0%, transparent 24%)',
+        pointerEvents: 'none',
+      }} />
+      <Audio src={staticFile('bgm.wav')} volume={0.32} />
+      <AbsoluteFill style={{backgroundColor: '#000', opacity: Math.max(fadeIn, fadeOut), pointerEvents: 'none'}} />
+    </AbsoluteFill>
+  );
+};
+
+export const CUT_COUNT = SEGS.reduce((a, s) => a + s.cuts.length, 0);
